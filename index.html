@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Road to Toronto</title>
-<meta name="claude:search" content="A marathon training planner and run log. It shows a 20-week, week-by-week schedule with distance, pace, heart rate and effort targets for every run, lets you log, in your own browser, each run's distance, time, heart rate, effort and how your shins feel, and adjusts the next week's runs to be easier or harder from what you log. Styled like a race bib in lake blue and red, with a coach's logbook layout.">
+<meta name="claude:search" content="A marathon training planner and run log. It shows a 20-week, week-by-week schedule with distance, pace, heart rate and effort targets for every run, lets you log each run's distance, time, heart rate, effort and how your shins feel, and adjusts the next week's runs to be easier or harder from what you log. Styled like a race bib in lake blue and red, with a coach's logbook layout.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -154,15 +154,20 @@ input,select,textarea{min-height:44px;border:1.5px solid var(--line);border-radi
       <h3 style="margin-top:18px">How the plan adjusts</h3>
       <p>It looks at your last 10 days. Easy runs that feel hard (effort 6+ or heart rate above Zone 2), runs cut short, two or more missed runs, or sore shins make the next 7 days about 10% lighter. Shin pain makes them 25% lighter and swaps workouts for easy runs. Workouts that feel easy make the next 7 days 5% harder.</p>
       <p>Paces reset from the Jan 5 test and the Mar 2 time trial. Two workouts in a row that are faster and easier than target speed up your paces by 1.5%. Two that are a struggle slow them by 1.5%.</p>
+      <h3 style="margin-top:18px" id="sync">Sync across devices</h3>
+      <p>Enter the same private passphrase on each device (laptop, phone) and your runs stay in step everywhere. Use at least 10 characters that nobody could guess: anyone with it can see and edit your log.</p>
+      <form id="syncForm" class="row"><label>Sync passphrase<input id="syncPass" type="password" autocomplete="current-password" minlength="10" placeholder="At least 10 characters"></label><button class="btn pri" type="submit">Turn on sync</button></form>
+      <div id="syncOn" class="row" hidden><button class="btn" type="button" id="syncNow">Sync now</button><button class="btn" type="button" id="syncOff">Turn off on this device</button></div>
+      <p id="syncMsg" role="status"></p>
       <h3 style="margin-top:18px">Backup</h3>
-      <p>Runs live only in this browser. Copy a backup to keep them safe, or to move them to another device: paste it below on that device and press Restore.</p>
+      <p>A backup is a copy of your log as text. Keep one somewhere safe now and then, or use it to move runs to a device without sync: paste it below there and press Restore.</p>
       <div class="row"><button class="btn" type="button" id="bkCopy">Copy backup</button><button class="btn" type="button" id="bkRestore">Restore</button></div>
       <label style="margin-top:10px">Paste a backup here to restore<textarea id="bkText" rows="3"></textarea></label>
       <p id="bkMsg" role="status"></p>
     </div>
   </div>
 </section>
-<p class="foot wrap" id="store">Your runs are saved only in this browser.</p>
+<p class="foot wrap" id="store">Your runs are saved in this browser.</p>
 
 <style>
 .sheet{position:fixed;inset:0;background:rgba(5,12,20,.55);display:grid;place-items:center;padding:16px;z-index:20}
@@ -236,10 +241,10 @@ const W=P.map((row,i)=>{const start=i===0?new Date(2026,11,7):addD(new Date(2026
 const BYID={};W.forEach(w=>w.runs.forEach(r=>BYID[r.id]=r));
 const BASE={E:[365,400],L:[360,390],M:[335,340],T:[305,315],I:[280,290]};
 const Q=new Set(['T','I','H','F','M','LM','MR','TEST','TT']);
-let S0={logs:[],profile:{}},A=null;
+let S0={logs:[],profile:{},deleted:{}},A=null;
 
-try{const j=JSON.parse(localStorage.getItem('rtt-v1')||'{}');S0.logs=Array.isArray(j.logs)?j.logs:[];S0.profile=j.profile||{}}catch(e){}
-const saveLocal=()=>{try{localStorage.setItem('rtt-v1',JSON.stringify({logs:S0.logs,profile:S0.profile}))}catch(e){}};
+try{const j=JSON.parse(localStorage.getItem('rtt-v1')||'{}');S0.logs=Array.isArray(j.logs)?j.logs:[];S0.profile=j.profile||{};S0.deleted=j.deleted&&typeof j.deleted==='object'?j.deleted:{}}catch(e){}
+const saveLocal=()=>{try{localStorage.setItem('rtt-v1',JSON.stringify({logs:S0.logs,profile:S0.profile,deleted:S0.deleted}))}catch(e){}};
 
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 function lthrNow(){const m=Number(S0.profile.lthr);if(m>0)return m;const t=S0.logs.filter(l=>Number(l.testHR)>0).sort((a,b)=>a.date<b.date?1:-1)[0];return t?Number(t.testHR):0}
@@ -345,11 +350,40 @@ function render(){
 
 /* storage: this browser only */
 let canStore=true;try{localStorage.setItem('rtt-probe','1');localStorage.removeItem('rtt-probe')}catch(e){canStore=false}
-async function putLog(l){S0.logs=S0.logs.filter(x=>x.id!==l.id).concat(l);saveLocal();render()}
-async function dropLog(id){S0.logs=S0.logs.filter(x=>x.id!==id);saveLocal();render()}
-async function putProfile(p){S0.profile=p;saveLocal();render()}
-$('store').textContent=canStore?'Your runs are saved only in this browser, on this device. Nothing is sent to your claude.ai account. Clearing browser data erases them, so copy a backup now and then.':'This browser is blocking storage, so runs will be lost when you close the page. Try another browser, or copy a backup before closing.';
+async function putLog(l){l.updatedAt=Date.now();S0.logs=S0.logs.filter(x=>x.id!==l.id).concat(l);delete S0.deleted[l.id];saveLocal();render();soon()}
+async function dropLog(id){S0.logs=S0.logs.filter(x=>x.id!==id);S0.deleted[id]=Date.now();saveLocal();render();soon()}
+async function putProfile(p){S0.profile={...p,updatedAt:Date.now()};saveLocal();render();soon()}
+/* sync */
+let syncId=null,busy=false,again=false,timer=null;
+try{syncId=JSON.parse(localStorage.getItem('rtt-sync')||'null')}catch(e){}
+const syncMsg=t=>$('syncMsg').textContent=t,nR=n=>n+' run'+(n===1?'':'s');
+function storeLine(){$('store').textContent=!canStore?'This browser is blocking storage, so runs will be lost when you close the page unless sync is on.':syncId?'Sync is on: your runs are saved in this browser and synced to your other devices.':'Your runs are saved only in this browser, on this device. Turn on sync to see them on your other devices.'}
+function syncUi(){$('syncForm').hidden=!!syncId;$('syncOn').hidden=!syncId;storeLine()}
+async function hashPass(p){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('road-to-toronto|'+p));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function soon(){if(!syncId)return;clearTimeout(timer);timer=setTimeout(sync,800)}
+async function sync(first){
+  if(!syncId)return null;if(busy){again=true;return null}busy=true;syncMsg('Syncing\u2026');let out=null;
+  try{
+    const r=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:syncId,data:{logs:S0.logs,deleted:S0.deleted,profile:S0.profile}})});
+    let j=null;try{j=await r.json()}catch(e){}
+    if(r.ok&&j&&j.data){S0.logs=Array.isArray(j.data.logs)?j.data.logs:[];S0.deleted=j.data.deleted||{};S0.profile=j.data.profile||{};saveLocal();render();out=j;
+      const t=new Date();syncMsg((first?(j.existed?'Connected to your synced log: '+nR(S0.logs.length)+'.':'New synced log created with '+nR(S0.logs.length)+'. Use this exact passphrase on your other devices.')+' ':'')+'Last synced at '+t.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.')}
+    else if(j&&j.error==='not_configured')syncMsg('Sync isn\u2019t set up on the server yet: connect the Upstash Redis database to this project in Vercel, then redeploy.');
+    else syncMsg('Sync failed (error '+r.status+'). Your runs are safe in this browser. Try Sync now in a minute.');
+  }catch(e){syncMsg('You\u2019re offline. Your runs are saved in this browser and will sync when you\u2019re back online.')}
+  busy=false;if(again){again=false;soon()}return out}
+$('syncForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('syncPass').value.trim();
+  if(p.length<10)return syncMsg('Use at least 10 characters.');
+  if(!(window.crypto&&crypto.subtle))return syncMsg('This browser can\u2019t turn on sync here. Open the site over https.');
+  syncId=await hashPass(p);try{localStorage.setItem('rtt-sync',JSON.stringify(syncId))}catch(e){}
+  $('syncPass').value='';syncUi();sync(true)});
+$('syncNow').addEventListener('click',()=>sync());
+$('syncOff').addEventListener('click',()=>{syncId=null;try{localStorage.removeItem('rtt-sync')}catch(e){}syncUi();syncMsg('Sync is off on this device. Your runs stay in this browser, and your other devices keep syncing.')});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
+window.addEventListener('online',()=>sync());
+syncUi();
 render();
+if(syncId)sync();
 /* backup */
 const bkMsg=t=>$('bkMsg').textContent=t;
 $('bkCopy').addEventListener('click',async()=>{const txt=JSON.stringify({app:'road-to-toronto',v:1,logs:S0.logs,profile:S0.profile});
@@ -357,10 +391,10 @@ $('bkCopy').addEventListener('click',async()=>{const txt=JSON.stringify({app:'ro
   catch(e){$('bkText').value=txt;$('bkText').select();bkMsg('Copy was blocked. The backup is in the box below: select it and copy it yourself.')}});
 $('bkRestore').addEventListener('click',()=>{
   try{const j=JSON.parse($('bkText').value);if(!j||!Array.isArray(j.logs))throw 0;
-    const ok=j.logs.filter(l=>l&&typeof l.id==='string'&&typeof l.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(l.date));
+    const ok=j.logs.filter(l=>l&&typeof l.id==='string'&&typeof l.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(l.date)).map(l=>({...l,updatedAt:Date.now()}));
     const map={};S0.logs.forEach(l=>map[l.id]=l);ok.forEach(l=>map[l.id]=l);S0.logs=Object.values(map);
-    if(j.profile&&Number(j.profile.lthr)>0&&!(Number(S0.profile.lthr)>0))S0.profile={...S0.profile,lthr:Number(j.profile.lthr)};
-    saveLocal();render();$('bkText').value='';bkMsg('Restored '+ok.length+' runs.')}
+    if(j.profile&&Number(j.profile.lthr)>0&&!(Number(S0.profile.lthr)>0))S0.profile={...S0.profile,lthr:Number(j.profile.lthr),updatedAt:Date.now()};
+    ok.forEach(l=>delete S0.deleted[l.id]);saveLocal();render();soon();$('bkText').value='';bkMsg('Restored '+ok.length+' runs.')}
   catch(e){bkMsg('That doesn’t look like a backup from this page. Paste the full text you copied.')}});
 
 /* form */
