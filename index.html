@@ -81,7 +81,7 @@ table{border-collapse:collapse;width:100%}th,td{padding:9px 10px;border-bottom:1
 .tgt{display:flex;flex-wrap:wrap;gap:2px 14px}.tgt b{font-family:'Barlow Condensed',sans-serif;font-size:20px;white-space:nowrap}.tgt span{white-space:nowrap;color:var(--mute)}
 .det{color:var(--mute);max-width:70ch}
 .tag{display:inline-block;font:600 13px Barlow,sans-serif;padding:2px 8px;border-radius:20px;vertical-align:middle;margin-left:6px;background:var(--red);color:#fff}
-.tag.up{background:var(--ok)}
+.tag.up{background:var(--ok)}.tag.ed{background:var(--lake-ink);color:var(--bg)}
 .res{font-weight:600;color:var(--ok)}.res.miss{color:var(--red)}
 .kmbox{text-align:right;display:grid;justify-items:end;gap:8px}.kmbox .num{font-size:42px}.kmbox small{color:var(--mute);font-weight:600}
 .run.lift{padding:10px 0}.run.lift h3{font-size:19px;color:var(--mute)}.run.lift .day .num{font-size:24px;color:var(--mute)}
@@ -148,12 +148,12 @@ input,select,textarea{min-height:44px;border:1.5px solid var(--line);border-radi
     </div>
     <div class="card">
       <h3>Your heart rate</h3>
-      <p>LTHR is the average heart rate for the last 4 km of your 6 km test on Jan 5. Logging that test fills it in. You can also set it here.</p>
+      <p>LTHR is the average heart rate for the last 4 km of your 6 km test on Jan 12. Logging that test fills it in. You can also set it here.</p>
       <form id="lthrForm" class="row"><label>LTHR (bpm)<input id="lthr" type="number" inputmode="numeric" min="120" max="210" placeholder="e.g. 168"></label><button class="btn" type="submit">Save</button></form>
       <p id="lthrNote"></p>
       <h3 style="margin-top:18px">How the plan adjusts</h3>
       <p>It looks at your last 10 days. Easy runs that feel hard (effort 6+ or heart rate above Zone 2), runs cut short, two or more missed runs, or sore shins make the next 7 days about 10% lighter. Shin pain makes them 25% lighter and swaps workouts for easy runs. Workouts that feel easy make the next 7 days 5% harder.</p>
-      <p>Paces reset from the Jan 5 test and the Mar 2 time trial. Two workouts in a row that are faster and easier than target speed up your paces by 1.5%. Two that are a struggle slow them by 1.5%.</p>
+      <p>Paces reset from the Jan 12 test and the Mar 2 time trial. Two workouts in a row that are faster and easier than target speed up your paces by 1.5%. Two that are a struggle slow them by 1.5%.</p>
       <h3 style="margin-top:18px" id="sync">Sync across devices</h3>
       <p>Enter the same private passphrase on each device (laptop, phone) and your runs stay in step everywhere. Use at least 10 characters that nobody could guess: anyone with it can see and edit your log.</p>
       <form id="syncForm" class="row"><label>Sync passphrase<input id="syncPass" type="password" autocomplete="current-password" minlength="10" placeholder="At least 10 characters"></label><button class="btn pri" type="submit">Turn on sync</button></form>
@@ -209,6 +209,24 @@ input[type=range]{padding:0;border:0;accent-color:var(--red)}
   </div>
 </div>
 
+<div class="sheet" id="esheet" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="eTitle">
+    <h2 id="eTitle">Change run</h2>
+    <p class="prev" id="eOrig"></p>
+    <form id="ef" novalidate>
+      <div class="fg">
+        <label>Distance (km)<input id="eKm" type="number" inputmode="decimal" step="0.5" min="0.5" max="50"></label>
+        <label>Day<input id="eDate" type="date"></label>
+        <label class="full">Name (leave blank to keep the plan's)<input id="eName" type="text" maxlength="80"></label>
+        <label class="full">Details (leave blank to keep the plan's)<textarea id="eDet" rows="3" maxlength="400"></textarea></label>
+        <label class="full" style="display:flex;align-items:center;gap:10px;font-weight:500"><input id="eSkip" type="checkbox" style="min-height:auto;width:20px;height:20px">Skip this run</label>
+      </div>
+      <p class="err" id="eErr" role="alert"></p>
+      <div class="acts"><button class="btn" type="button" id="eReset">Reset to original</button><button class="btn" type="button" id="eCancel">Cancel</button><button class="btn pri" type="submit">Save change</button></div>
+    </form>
+  </div>
+</div>
+
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -225,34 +243,41 @@ const now=new Date(),TD=new Date(now.getFullYear(),now.getMonth(),now.getDate())
 
 const E=km=>({t:'E',km}),S=km=>({t:'S',km}),L=km=>({t:'L',km}),LM=(km,mp)=>({t:'LM',km,mp}),M=(km,mp)=>({t:'M',km,mp});
 const T=(km,n,rep,rec)=>({t:'T',km,n,rep,rec}),I=(km,n,rep,rec)=>({t:'I',km,n,rep,rec}),H=(km,n,rep,rec)=>({t:'H',km,n,rep,rec}),F=(km,n)=>({t:'F',km,n});
-const TEST=km=>({t:'TEST',km}),TT=km=>({t:'TT',km}),MR=km=>({t:'MR',km}),SH=km=>({t:'SH',km}),RACEr=()=>({t:'RACE',km:42.2});
+const LH=km=>({t:'LH',km}),on=(d,r)=>({...r,on:d}),TEST=km=>({t:'TEST',km}),TT=km=>({t:'TT',km}),MR=km=>({t:'MR',km}),SH=km=>({t:'SH',km}),RACEr=()=>({t:'RACE',km:42.2});
 const P=[
  [null,E(6),null,L(11)],
- [S(6),E(5),E(4),L(12)],[F(7,6),E(6),E(5),L(13)],[H(8,8,200,'200 m easy jog'),E(6),E(5),L(15)],[TEST(9),E(5),E(4),L(11)],
- [T(9,3,1500,'400 m'),E(7),E(5),L(16)],[I(10,5,1000,'400 m'),E(7),E(5),L(18)],[T(11,2,3000,'500 m'),M(8,4),E(5),L(19)],[I(9,6,800,'200 m'),E(6),E(5),L(14)],
+ [S(6),E(5),E(4),L(12)],[F(7,6),on('wed',E(6)),null,LH(10)],[H(8,8,200,'200 m easy jog'),E(6),L(14),null],[on('wed',T(9,3,1500,'400 m')),E(5),null,L(11)],
+ [TEST(9),E(6),E(4),L(15)],[I(10,5,1000,'400 m'),E(7),E(5),L(17)],[T(11,2,3000,'500 m'),M(8,4),E(5),L(19)],[I(9,6,800,'200 m'),E(6),E(5),L(14)],
  [H(11,8,400,'400 m easy jog'),M(10,6),E(5),L(21)],[T(11,3,2000,'400 m'),E(8),E(6),L(24)],[I(12,5,1200,'400 m'),E(9),E(6),LM(22,8)],[TT(9),E(7),E(5),L(16)],
  [T(11,4,1500,'400 m'),E(10),E(6),L(26)],[I(12,6,1000,'400 m'),E(9),E(6),LM(26,10)],[T(12,3,2500,'400 m'),M(12,8),E(5),L(30)],[I(10,5,1000,'400 m'),E(8),E(5),L(18)],
  [T(11,2,3000,'500 m'),E(10),E(6),LM(32,6)],[I(9,4,1000,'400 m'),E(8),E(5),LM(24,10)],[T(9,3,1500,'400 m'),M(8,5),E(4),L(16)],[MR(7),S(5),SH(3),RACEr()]];
-const OFF={tue:1,thu:3,sat:5,sun:6},DAYS=['tue','thu','sat','sun'];
+const OFF={mon:0,tue:1,wed:2,thu:3,fri:4,sat:5,sun:6},DAYS=['tue','thu','sat','sun'];
+const AWAY=new Set(['2026-12-24','2026-12-26','2027-01-03','2027-01-05']);
 const phase=i=>i===0?'Warm-up':i<=6?'Base':i<=12?'Build':i<=17?'Peak':'Taper';
 const easier=i=>[4,8,12,16].includes(i);
 const W=P.map((row,i)=>{const start=i===0?new Date(2026,11,7):addD(new Date(2026,11,14),(i-1)*7);
-  return {i,start,runs:row.map((r,j)=>r&&{...r,day:DAYS[j],date:key(addD(start,OFF[DAYS[j]])),id:'w'+i+'-'+DAYS[j],wk:i}).filter(Boolean)}});
+  return {i,start,runs:row.map((r,j)=>{if(!r)return null;const dy=r.on||DAYS[j];return {...r,day:dy,date:key(addD(start,OFF[dy])),id:'w'+i+'-'+dy,wk:i}}).filter(Boolean)}});
 const BYID={};W.forEach(w=>w.runs.forEach(r=>BYID[r.id]=r));
 const BASE={E:[365,400],L:[360,390],M:[335,340],T:[305,315],I:[280,290]};
 const Q=new Set(['T','I','H','F','M','LM','MR','TEST','TT']);
-let S0={logs:[],profile:{},deleted:{}},A=null;
+let S0={logs:[],profile:{},deleted:{},edits:{}},A=null;
 
-try{const j=JSON.parse(localStorage.getItem('rtt-v1')||'{}');S0.logs=Array.isArray(j.logs)?j.logs:[];S0.profile=j.profile||{};S0.deleted=j.deleted&&typeof j.deleted==='object'?j.deleted:{}}catch(e){}
-const saveLocal=()=>{try{localStorage.setItem('rtt-v1',JSON.stringify({logs:S0.logs,profile:S0.profile,deleted:S0.deleted}))}catch(e){}};
+try{const j=JSON.parse(localStorage.getItem('rtt-v1')||'{}');S0.logs=Array.isArray(j.logs)?j.logs:[];S0.profile=j.profile||{};S0.deleted=j.deleted&&typeof j.deleted==='object'?j.deleted:{};S0.edits=j.edits&&typeof j.edits==='object'?j.edits:{}}catch(e){}
+const saveLocal=()=>{try{localStorage.setItem('rtt-v1',JSON.stringify({logs:S0.logs,profile:S0.profile,deleted:S0.deleted,edits:S0.edits}))}catch(e){}};
 
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const WK={};W.forEach(w=>w.runs.forEach(r=>WK[r.id]=w));
+function eff(r){const e=S0.edits[r.id];if(!e||e.reset)return r;const w=WK[r.id],lo=key(w.start),hi=key(addD(w.start,6));
+  const date=typeof e.date==='string'&&e.date>=lo&&e.date<=hi?e.date:r.date;
+  return {...r,km:Number(e.km)>0?Number(e.km):r.km,date,ctitle:typeof e.title==='string'?e.title:'',cdetail:typeof e.detail==='string'?e.detail:'',uskip:!!e.skip,edited:true}}
+const RUN=id=>BYID[id]?eff(BYID[id]):null;
+const runsOf=w=>w.runs.map(eff).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
 function lthrNow(){const m=Number(S0.profile.lthr);if(m>0)return m;const t=S0.logs.filter(l=>Number(l.testHR)>0).sort((a,b)=>a.date<b.date?1:-1)[0];return t?Number(t.testHR):0}
 function analyse(){
   const logs=[...S0.logs].sort((a,b)=>a.date===b.date?(a.savedAt||0)-(b.savedAt||0):a.date<b.date?-1:1);
   const LT=lthrNow();let ratio=1,streak=0,src='your 5K at 4:55/km on Dec 8';const V={};
   for(const l of logs){
-    const r=BYID[l.planId],t=r?r.t:'X',rpe=Number(l.rpe)||5,hr=Number(l.hr)||0,km=Number(l.km)||0;let v=0,n=[];
+    const r=RUN(l.planId),t=r?r.t:'X',rpe=Number(l.rpe)||5,hr=Number(l.hr)||0,km=Number(l.km)||0;let v=0,n=[];
     if(t==='TEST'&&pT(l.testTime)>0){ratio=clamp(pT(l.testTime)*Math.pow(5/6,1.06)/5/295,.85,1.2);streak=0;src='your 6 km test on '+md(l.date);n.push('Paces reset from this test')}
     else if(t==='TT'&&pT(l.ttTime)>0){ratio=clamp(pT(l.ttTime)/5/295,.85,1.2);streak=0;src='your 5K time trial on '+md(l.date);n.push('Paces reset from this time trial')}
     else if(['T','I','M','LM','MR'].includes(t)){
@@ -269,7 +294,7 @@ function analyse(){
   const d10=key(addD(TD,-10)),d7=key(addD(TD,-7)),rec=logs.filter(l=>l.date>d10&&l.date<=TK),rs=[];
   const pain=rec.some(l=>l.shins==='pain'),sore=rec.some(l=>l.shins==='sore'&&l.date>d7);
   const hard=rec.filter(l=>V[l.id]&&V[l.id].v<0).length,easy=rec.filter(l=>V[l.id]&&V[l.id].v>0).length;
-  const missed=W.flatMap(w=>w.runs).filter(r=>r.date>=d7&&r.date<TK&&r.date>='2026-12-09'&&!logOf(r.id)).length;
+  const missed=W.flatMap(runsOf).filter(r=>!r.uskip&&r.date>=d7&&r.date<TK&&r.date>='2026-12-09'&&!logOf(r.id)).length;
   let f=1,conv=false,dropSat=false;
   if(pain){f=.75;conv=true;rs.push('You logged shin pain. Workouts are swapped for easy runs. If the pain is in one spot on the bone, stop and see a physio.')}
   else{
@@ -286,11 +311,11 @@ function zone(k){const L=A.LT,r=x=>Math.round(L*x);
   if(!L)return {E:'Zones 1–2',L:'Zone 2',M:'Zone 3',T:'Zone 4',I:'Zone 5, go by pace',H:'Zones 4–5'}[k]||'';
   return {E:'HR under '+r(.89),L:'HR under '+r(.89),M:'HR '+r(.89)+'–'+r(.93),T:'HR '+r(.95)+'–'+L,I:'HR over '+L+', go by pace',H:'HR '+r(.95)+'+'}[k]||''}
 function adj(r){
-  const x={...r};if(r.date<TK||r.date>TK7||logOf(r.id))return x;
-  if(A.dropSat&&r.day==='sat'){x.skip=true;return x}
+  const x={...r};if(r.uskip){x.skip=true;return x}if(r.date<TK||r.date>TK7||logOf(r.id))return x;
+  if(A.dropSat&&pk(r.date).getDay()===6&&(r.t==='E'||r.t==='S')){x.skip=true;x.auto=true;return x}
   let f=A.f;if(f>1&&(r.wk>=18||['TEST','TT','RACE','MR','SH'].includes(r.t)))f=1;if(r.t==='RACE')f=1;
   if(A.conv&&Q.has(r.t)){x.t=r.t==='LM'?'L':'E';x.conv=true}
-  if(f!==1){x.km=Math.round(r.km*f);if(x.n)x.n=Math.max(2,Math.round(r.n*f));if(x.mp)x.mp=Math.max(2,Math.round(r.mp*f));if(x.t==='L'||x.t==='LM')x.km=Math.min(32,x.km);x.pct=Math.round((f-1)*100)}
+  if(f!==1){x.km=Math.round(r.km*f);if(x.n)x.n=Math.max(2,Math.round(r.n*f));if(x.mp)x.mp=Math.max(2,Math.round(r.mp*f));if(x.t==='L'||x.t==='LM'||x.t==='LH')x.km=Math.min(32,x.km);x.pct=Math.round((f-1)*100)}
   return x}
 function desc(x){
   const rep=x.rep>=1000?(x.rep/1000)+' km':x.rep+' m';
@@ -299,6 +324,7 @@ function desc(x){
   case 'E':return {h:x.conv?'Easy run (swapped from a workout)':'Easy run',t:pace('E'),e:'3–4',d:'Conversational the whole way. Slow down rather than let it get hard.'};
   case 'S':return {h:'Easy run + strides',t:pace('E'),e:'3–4',d:'Finish with '+(x.wk===20?4:6)+' × 100 m strides: fast but relaxed, walk back between.'};
   case 'L':return {h:x.conv?'Long run, all easy':'Long run',t:pace('L'),e:'4',d:'Keep it conversational.'+(x.km>=18?' Take a gel at about 40 min, then every 30–40 min.':'')};
+  case 'LH':return {h:'Hilly long run',t:['Easy effort on the climbs, ignore pace',zone('L')],e:'4\u20135',d:'Use the hills, by effort not pace: keep the climbs conversational and walk the steepest bits if you need to. Go down with short, quick steps and don\u2019t brake hard. Steep descents load the shins, so ease off if they complain. Good practice for changes in elevation.'};
   case 'LM':return {h:'Long run, marathon-pace finish',t:[pr('L')+' → '+pr('M')+'/km',zone('M')],e:'4, then 5–6',d:(x.km-x.mp)+' km easy, then the last '+x.mp+' km at marathon pace. Race rehearsal: same breakfast, gels and shoes.'};
   case 'M':return {h:'Medium run with marathon pace',t:pace('M'),e:'5–6',d:'2 km easy, '+x.mp+' km at marathon pace, '+Math.max(0,x.km-2-x.mp)+' km easy.'};
   case 'MR':return {h:'Race-week sharpener',t:pace('M'),e:'5–6',d:'2 km easy, 3 × 1 km at marathon pace with 400 m easy jog between, 2 km easy.'};
@@ -311,16 +337,17 @@ function desc(x){
   case 'SH':return {h:'Shakeout + strides',t:['Very easy',''],e:'2–3',d:'3 km very easy and 4 \u00d7 100 m strides. Lay out your race kit tonight.'};
   case 'RACE':return {h:'Toronto Marathon',t:[pr('M')+'/km','Halfway in about 1:59'],e:'Race',d:'Km 0–5 at 5:45–5:50, then settle at '+pr('M')+'. Gel 15 min before the start, then every 30–40 min. Push only in the last 5 km.'};
   }return {h:'Run',t:['',''],e:'',d:''}}
-const lbl=r=>{const x=desc(r);return DN[pk(r.date).getDay()]+' '+md(r.date)+' · '+x.h};
+function descX(x){const D=desc(x);return {...D,h:x.ctitle||D.h,d:x.cdetail||D.d}}
+const lbl=r=>{const x=descX(r);return DN[pk(r.date).getDay()]+' '+md(r.date)+' · '+x.h};
 function runRow(r){
-  const x=adj(r),D=desc(x),l=logOf(r.id),d=pk(r.date);
+  const x=adj(r),D=descX(x),l=logOf(r.id),d=pk(r.date);
   const st=l?'<p class="res">Done: '+esc(Number(l.km).toFixed(1))+' km in '+esc(fT(Number(l.sec)))+' · '+esc(fP(Number(l.sec)/Number(l.km)))+'/km'+(Number(l.hr)?' · HR '+esc(Number(l.hr)):'')+' · effort '+esc(Number(l.rpe))+'/10</p>':(r.date<TK?'<p class="res miss">Not logged</p>':'');
-  const tag=x.skip?'<span class="tag">Dropped this week</span>':x.pct?'<span class="tag'+(x.pct>0?' up':'')+'">'+(x.pct>0?'+':'−')+Math.abs(x.pct)+'%</span>':'';
+  const tag=(r.edited?'<span class="tag ed">'+(r.uskip?'Skipped':'Edited')+'</span>':'')+(x.skip&&!r.uskip?'<span class="tag">Dropped this week</span>':x.pct?'<span class="tag'+(x.pct>0?' up':'')+'">'+(x.pct>0?'+':'−')+Math.abs(x.pct)+'%</span>':'');
   return '<li class="run'+(r.date===TK?' today':'')+(x.skip?' skip':'')+'"><div class="day"><span class="num">'+DN[d.getDay()]+'</span><span>'+md(r.date)+(r.date===TK?' · today':'')+'</span></div>'+
-   '<div><h3>'+D.h+tag+'</h3><p class="tgt"><b>'+D.t[0]+'</b>'+(D.t[1]?'<span>'+D.t[1]+'</span>':'')+'<span>Effort '+D.e+(D.e==='Race'?'':'/10')+'</span></p><p class="det">'+D.d+'</p>'+st+'</div>'+
-   '<div class="kmbox"><span class="num">'+(x.skip?'–':x.km)+'<small> km</small></span>'+(r.t==='RACE'&&!l?'':'<button class="btn sm" type="button" data-log="'+r.id+'">'+(l?'Edit':'Log')+'</button>')+'</div></li>'}
+   '<div><h3>'+esc(D.h)+tag+'</h3><p class="tgt"><b>'+D.t[0]+'</b>'+(D.t[1]?'<span>'+D.t[1]+'</span>':'')+'<span>Effort '+D.e+(D.e==='Race'?'':'/10')+'</span></p><p class="det">'+esc(D.d)+'</p>'+st+'</div>'+
+   '<div class="kmbox"><span class="num">'+(x.skip?'–':x.km)+'<small> km</small></span>'+(r.t==='RACE'&&!l||x.skip?'':'<button class="btn sm" type="button" data-log="'+r.id+'">'+(l?'Edit log':'Log')+'</button>')+'<button class="del" type="button" data-plan="'+r.id+'">Change run</button></div></li>'}
 const lift=(d,h)=>'<li class="run lift'+(key(d)===TK?' today':'')+'"><div class="day"><span class="num">'+DN[d.getDay()]+'</span><span>'+md(key(d))+'</span></div><div><h3>'+h+'</h3></div><div></div></li>';
-const wkKm=w=>w.runs.reduce((s,r)=>{const x=adj(r);return s+(x.skip?0:x.km)},0);
+const wkKm=w=>runsOf(w).reduce((s,r)=>{const x=adj(r);return s+(x.skip?0:x.km)},0);
 const wkDone=w=>{const a=key(w.start),b=key(addD(w.start,6));return S0.logs.filter(l=>l.date>=a&&l.date<=b).reduce((s,l)=>s+(Number(l.km)||0),0)};
 function curWk(){for(const w of W){if(TD<addD(w.start,7))return w}return W[W.length-1]}
 
@@ -334,13 +361,13 @@ function render(){
   const ad=$('adj');ad.className='adj'+(A.f<1?' down':A.f>1?' up':'');
   const has=S0.logs.length>0;
   ad.innerHTML='<b>'+(A.f<1?'Next 7 days: '+Math.round((1-A.f)*100)+'% lighter':A.f>1?'Next 7 days: 5% harder':has?'On plan. Keep going.':'Log your runs and the plan adjusts to you.')+'</b>'+(A.rs.length?'<ul>'+A.rs.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>':'<span>Adjusted runs carry a tag showing the change.</span>');
-  const byDay={};cw.runs.forEach(r=>byDay[pk(r.date).getDay()]=r);
-  $('weekList').innerHTML=[1,2,3,4,5,6,0].map(dw=>{const d=addD(cw.start,dw===0?6:dw-1);if(byDay[dw])return runRow(byDay[dw]);if(d<new Date(2026,11,9))return '';
-    return lift(d,dw===1?'Upper-body lift + shin prehab':dw===3?'Upper-body lift':dw===5?'Rest':'Rest')}).join('');
-  $('weeks').innerHTML=W.map(w=>{const done=wkDone(w);return '<details class="wk'+(w===cw?' cur':'')+'"'+(w===cw||(w.i===cw.i+1)?' open':'')+'><summary><div><h3>'+(w.i===0?'Warm-up week':'Week '+w.i)+'<span class="ph">'+phase(w.i)+'</span>'+(easier(w.i)?'<span class="ph">Easier</span>':'')+'</h3><p>'+md(key(w.start))+' to '+md(key(addD(w.start,6)))+'</p></div><div class="num">'+wkKm(w)+' km<small>'+(done?done.toFixed(1)+' km logged':w.i===20?'+ race day':'planned')+'</small></div></summary><ol class="runs">'+w.runs.map(runRow).join('')+'</ol></details>'}).join('');
+  const cr=runsOf(cw);
+  $('weekList').innerHTML=[0,1,2,3,4,5,6].map(o=>{const d=addD(cw.start,o),k=key(d),rs=cr.filter(r=>r.date===k);if(rs.length)return rs.map(runRow).join('');if(d<new Date(2026,11,9))return '';
+    return lift(d,AWAY.has(k)?'Away: no run today':o===0?'Upper-body lift + shin prehab':o===2?'Upper-body lift':'Rest')}).join('');
+  $('weeks').innerHTML=W.map(w=>{const done=wkDone(w);return '<details class="wk'+(w===cw?' cur':'')+'"'+(w===cw||(w.i===cw.i+1)?' open':'')+'><summary><div><h3>'+(w.i===0?'Warm-up week':'Week '+w.i)+'<span class="ph">'+phase(w.i)+'</span>'+(easier(w.i)?'<span class="ph">Easier</span>':'')+'</h3><p>'+md(key(w.start))+' to '+md(key(addD(w.start,6)))+'</p></div><div class="num">'+wkKm(w)+' km<small>'+(done?done.toFixed(1)+' km logged':w.i===20?'+ race day':'planned')+'</small></div></summary><ol class="runs">'+runsOf(w).map(runRow).join('')+'</ol></details>'}).join('');
   const L=[...S0.logs].sort((a,b)=>a.date===b.date?(b.savedAt||0)-(a.savedAt||0):a.date<b.date?1:-1);
-  $('logTable').innerHTML=L.length?'<div class="card"><table class="stack"><thead><tr><th>Date</th><th>Run</th><th class="r">Km</th><th class="r">Time</th><th class="r">Pace</th><th class="r">HR</th><th class="r">Effort</th><th>Verdict</th><th></th></tr></thead><tbody>'+L.map(l=>{const r=BYID[l.planId],v=A.V[l.id]||{v:0,txt:''};
-    return '<tr><td>'+esc(md(l.date))+'</td><td>'+esc(r?desc(r).h:'Extra run')+(l.notes?'<br><small style="color:var(--mute)">'+esc(l.notes)+'</small>':'')+'</td><td class="r">'+esc(Number(l.km).toFixed(1))+'</td><td class="r">'+esc(fT(Number(l.sec)))+'</td><td class="r">'+esc(fP(Number(l.sec)/Number(l.km)))+'</td><td class="r">'+(Number(l.hr)?esc(Number(l.hr)):'–')+'</td><td class="r">'+esc(Number(l.rpe))+'/10</td><td class="vd'+(v.v<0?' down':v.v>0?' up':'')+'">'+esc(v.txt)+'</td><td class="r"><button class="del" type="button" data-edit="'+esc(l.id)+'">Edit</button> <button class="del" type="button" data-del="'+esc(l.id)+'">Delete</button></td></tr>'}).join('')+'</tbody></table></div>':'<p class="empty">No runs logged yet. Use “Log a run” after each run.</p>';
+  $('logTable').innerHTML=L.length?'<div class="card"><table class="stack"><thead><tr><th>Date</th><th>Run</th><th class="r">Km</th><th class="r">Time</th><th class="r">Pace</th><th class="r">HR</th><th class="r">Effort</th><th>Verdict</th><th></th></tr></thead><tbody>'+L.map(l=>{const r=RUN(l.planId),v=A.V[l.id]||{v:0,txt:''};
+    return '<tr><td>'+esc(md(l.date))+'</td><td>'+esc(r?descX(r).h:'Extra run')+(l.notes?'<br><small style="color:var(--mute)">'+esc(l.notes)+'</small>':'')+'</td><td class="r">'+esc(Number(l.km).toFixed(1))+'</td><td class="r">'+esc(fT(Number(l.sec)))+'</td><td class="r">'+esc(fP(Number(l.sec)/Number(l.km)))+'</td><td class="r">'+(Number(l.hr)?esc(Number(l.hr)):'–')+'</td><td class="r">'+esc(Number(l.rpe))+'/10</td><td class="vd'+(v.v<0?' down':v.v>0?' up':'')+'">'+esc(v.txt)+'</td><td class="r"><button class="del" type="button" data-edit="'+esc(l.id)+'">Edit</button> <button class="del" type="button" data-del="'+esc(l.id)+'">Delete</button></td></tr>'}).join('')+'</tbody></table></div>':'<p class="empty">No runs logged yet. Use “Log a run” after each run.</p>';
   const p5=295*A.ratio*5;
   $('paceSrc').textContent='Based on '+A.src+' (5K equivalent '+fT(p5)+').';
   $('paceRows').innerHTML=[['Easy / recovery','E','3–4'],['Long run','L','4'],['Marathon pace','M','5–6'],['Threshold / tempo','T','7'],['Intervals','I','8–9']].map(([n,k,e])=>'<tr><td>'+n+'</td><td class="r"><b>'+pr(k)+'</b></td><td>'+zone(k)+'</td><td>'+e+'/10</td></tr>').join('');
@@ -364,10 +391,10 @@ function soon(){if(!syncId)return;clearTimeout(timer);timer=setTimeout(sync,800)
 async function sync(first){
   if(!syncId)return null;if(busy){again=true;return null}busy=true;syncMsg('Syncing\u2026');let out=null;
   try{
-    const r=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:syncId,data:{logs:S0.logs,deleted:S0.deleted,profile:S0.profile}})});
+    const r=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:syncId,data:{logs:S0.logs,deleted:S0.deleted,profile:S0.profile,edits:S0.edits}})});
     let j=null;try{j=await r.json()}catch(e){}
-    if(r.ok&&j&&j.data){S0.logs=Array.isArray(j.data.logs)?j.data.logs:[];S0.deleted=j.data.deleted||{};S0.profile=j.data.profile||{};saveLocal();render();out=j;
-      const t=new Date();syncMsg((first?(j.existed?'Connected to your synced log: '+nR(S0.logs.length)+'.':'New synced log created with '+nR(S0.logs.length)+'. Use this exact passphrase on your other devices.')+' ':'')+'Last synced at '+t.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.')}
+    if(r.ok&&j&&j.data){S0.logs=Array.isArray(j.data.logs)?j.data.logs:[];S0.deleted=j.data.deleted||{};S0.profile=j.data.profile||{};if(j.data.edits&&typeof j.data.edits==='object')S0.edits=j.data.edits;saveLocal();render();out=j;
+      const t=new Date();syncMsg((first?(j.existed?'Connected to your synced log: '+nR(S0.logs.length)+'.':'New synced log created with '+nR(S0.logs.length)+'. Use this exact passphrase on your other devices.')+' ':'')+'Last synced at '+t.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' \u00b7 Log code '+syncId.slice(0,4).toUpperCase()+' \u00b7 '+nR(S0.logs.length)+'.')}
     else if(j&&j.error==='not_configured')syncMsg('Sync isn\u2019t set up on the server yet: connect the Upstash Redis database to this project in Vercel, then redeploy.');
     else syncMsg('Sync failed (error '+r.status+'). Your runs are safe in this browser. Try Sync now in a minute.');
   }catch(e){syncMsg('You\u2019re offline. Your runs are saved in this browser and will sync when you\u2019re back online.')}
@@ -386,7 +413,7 @@ render();
 if(syncId)sync();
 /* backup */
 const bkMsg=t=>$('bkMsg').textContent=t;
-$('bkCopy').addEventListener('click',async()=>{const txt=JSON.stringify({app:'road-to-toronto',v:1,logs:S0.logs,profile:S0.profile});
+$('bkCopy').addEventListener('click',async()=>{const txt=JSON.stringify({app:'road-to-toronto',v:1,logs:S0.logs,profile:S0.profile,edits:S0.edits});
   try{await navigator.clipboard.writeText(txt);bkMsg('Backup copied ('+S0.logs.length+' runs). Paste it into a note or email to yourself.')}
   catch(e){$('bkText').value=txt;$('bkText').select();bkMsg('Copy was blocked. The backup is in the box below: select it and copy it yourself.')}});
 $('bkRestore').addEventListener('click',()=>{
@@ -394,7 +421,7 @@ $('bkRestore').addEventListener('click',()=>{
     const ok=j.logs.filter(l=>l&&typeof l.id==='string'&&typeof l.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(l.date)).map(l=>({...l,updatedAt:Date.now()}));
     const map={};S0.logs.forEach(l=>map[l.id]=l);ok.forEach(l=>map[l.id]=l);S0.logs=Object.values(map);
     if(j.profile&&Number(j.profile.lthr)>0&&!(Number(S0.profile.lthr)>0))S0.profile={...S0.profile,lthr:Number(j.profile.lthr),updatedAt:Date.now()};
-    ok.forEach(l=>delete S0.deleted[l.id]);saveLocal();render();soon();$('bkText').value='';bkMsg('Restored '+ok.length+' runs.')}
+    ok.forEach(l=>delete S0.deleted[l.id]);if(j.edits&&typeof j.edits==='object')for(const[k,v]of Object.entries(j.edits)){if(BYID[k]&&v&&typeof v==='object'&&(Number(v.updatedAt)||0)>(Number((S0.edits[k]||{}).updatedAt)||0))S0.edits[k]=v}saveLocal();render();soon();$('bkText').value='';bkMsg('Restored '+ok.length+' runs.')}
   catch(e){bkMsg('That doesn’t look like a backup from this page. Paste the full text you copied.')}});
 
 /* form */
@@ -408,10 +435,10 @@ function preview(){const km=Number($('fKm').value),s=pT($('fTime').value);$('fPr
 function openForm(planId,logId){
   editId=logId||null;const ex=logId?S0.logs.find(l=>l.id===logId):planId?logOf(planId):null;if(ex)editId=ex.id;
   const lo=key(addD(TD,-14)),hi=key(addD(TD,3));
-  let opts=W.flatMap(w=>w.runs).filter(r=>r.t!=='RACE'||r.date<=TK).filter(r=>(r.date>=lo&&r.date<=hi)||r.id===(ex?ex.planId:planId));
+  let opts=W.flatMap(runsOf).filter(r=>r.t!=='RACE'||r.date<=TK).filter(r=>(r.date>=lo&&r.date<=hi)||r.id===(ex?ex.planId:planId));
   const pick=ex?ex.planId:planId||(opts.find(r=>r.date===TK&&!logOf(r.id))||opts.filter(r=>r.date<=TK&&!logOf(r.id)).pop()||{}).id||'x';
   fRun.innerHTML=opts.map(r=>'<option value="'+r.id+'">'+esc(lbl(r))+(logOf(r.id)&&r.id!==pick?' (logged)':'')+'</option>').join('')+'<option value="x">Extra run, not in the plan</option>';
-  fRun.value=pick;const r=BYID[pick];
+  fRun.value=pick;const r=RUN(pick);
   $('fDate').value=ex?ex.date:r?r.date:TK;$('fKm').value=ex?ex.km:r?adj(r).km:'';$('fTime').value=ex?fT(Number(ex.sec)):'';$('fHr').value=ex&&Number(ex.hr)?ex.hr:'';
   $('fFast').value=ex&&ex.fastPace?ex.fastPace:'';$('fTd').value=ex&&ex.testTime?ex.testTime:'';$('fThr').value=ex&&ex.testHR?ex.testHR:'';$('fTt').value=ex&&ex.ttTime?ex.ttTime:'';
   $('fRpe').value=ex?ex.rpe:(r&&Q.has(r.t)?7:4);$('fRpeV').textContent=$('fRpe').value;$('fNote').value=ex?ex.notes||'':'';
@@ -419,7 +446,7 @@ function openForm(planId,logId){
   $('fTitle').textContent=ex?'Edit run':'Log a run';$('fErr').textContent='';fieldsFor(pick);preview();
   sheet.hidden=false;setTimeout(()=>$('fTime').focus(),30)}
 const closeForm=()=>{sheet.hidden=true;$('logBtn').focus()};
-fRun.addEventListener('change',()=>{const r=BYID[fRun.value];if(r){$('fDate').value=r.date;$('fKm').value=adj(r).km}fieldsFor(fRun.value);preview()});
+fRun.addEventListener('change',()=>{const r=RUN(fRun.value);if(r){$('fDate').value=r.date;$('fKm').value=adj(r).km}fieldsFor(fRun.value);preview()});
 ['fKm','fTime'].forEach(i=>$(i).addEventListener('input',preview));
 $('fRpe').addEventListener('input',()=>$('fRpeV').textContent=$('fRpe').value);
 $('fCancel').addEventListener('click',closeForm);
@@ -440,7 +467,27 @@ $('f').addEventListener('submit',async e=>{e.preventDefault();
   $('fSave').disabled=true;
   try{await putLog(l);closeForm()}catch(err){$('fErr').textContent='Could not save. Check your connection and try again.'}
   $('fSave').disabled=false});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-log],[data-edit],[data-del]');if(!b)return;
+/* change a planned run */
+let eId=null;const es=$('esheet');
+function openEdit(id){const base=BYID[id];if(!base)return;eId=id;const cur=eff(base),w=WK[id],D=descX(base);
+  $('eOrig').textContent='Planned: '+DN[pk(base.date).getDay()]+' '+md(base.date)+' \u00b7 '+D.h+' \u00b7 '+base.km+' km';
+  $('eKm').value=cur.km;$('eDate').value=cur.date;$('eDate').min=key(w.start);$('eDate').max=key(addD(w.start,6));
+  $('eName').value=cur.ctitle||'';$('eName').placeholder=D.h;$('eDet').value=cur.cdetail||'';$('eDet').placeholder=D.d;$('eSkip').checked=!!cur.uskip;
+  $('eReset').hidden=!cur.edited;$('eErr').textContent='';es.hidden=false;setTimeout(()=>$('eKm').focus(),30)}
+const closeEdit=()=>{es.hidden=true};
+$('eCancel').addEventListener('click',closeEdit);
+es.addEventListener('click',e=>{if(e.target===es)closeEdit()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!es.hidden)closeEdit()});
+$('eReset').addEventListener('click',()=>{if(!eId)return;S0.edits[eId]={reset:true,updatedAt:Date.now()};saveLocal();render();soon();closeEdit()});
+$('ef').addEventListener('submit',e=>{e.preventDefault();const base=BYID[eId];if(!base)return;
+  const km=Number($('eKm').value),date=$('eDate').value,w=WK[eId];
+  if(!(km>0&&km<=50))return $('eErr').textContent='Enter a distance between 0.5 and 50 km.';
+  if(!date||date<key(w.start)||date>key(addD(w.start,6)))return $('eErr').textContent='Pick a day in the same week ('+md(key(w.start))+' to '+md(key(addD(w.start,6)))+').';
+  const ed={updatedAt:Date.now()};if(km!==base.km)ed.km=km;if(date!==base.date)ed.date=date;
+  const nm=$('eName').value.trim(),dt=$('eDet').value.trim();if(nm)ed.title=nm;if(dt)ed.detail=dt;if($('eSkip').checked)ed.skip=true;
+  S0.edits[eId]=Object.keys(ed).length>1?ed:{reset:true,updatedAt:ed.updatedAt};saveLocal();render();soon();closeEdit()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-log],[data-edit],[data-del],[data-plan]');if(!b)return;
+  if(b.dataset.plan)return openEdit(b.dataset.plan);
   if(b.dataset.log)openForm(b.dataset.log);
   else if(b.dataset.edit)openForm(null,b.dataset.edit);
   else if(b.dataset.del){if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Confirm delete';setTimeout(()=>{b.classList.remove('arm');b.textContent='Delete'},4000)}else dropLog(b.dataset.del).catch(()=>{})}});

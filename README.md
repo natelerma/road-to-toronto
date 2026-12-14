@@ -4,6 +4,7 @@ A 20-week training plan and run log for the Toronto Marathon on May 2, 2027 (goa
 
 - Shows every run with distance, target pace, heart rate and effort.
 - Log each run (distance, time, heart rate, effort, shins). The next 7 days adjust to how training is going.
+- **Change run** on any planned run lets you change its distance, day (within the same week), name or details, or skip it. Changes sync between devices; **Reset to original** undoes them.
 - Runs are saved in your browser only (localStorage). Use **Copy backup** / **Restore** at the bottom of the page to keep them safe or move them between devices.
 
 It is a single static file (`index.html`) with no build step, so it can be hosted anywhere, such as Vercel or GitHub Pages.
